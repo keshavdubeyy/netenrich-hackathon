@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+*.log
+
+# Secrets and local-only artifacts
+.env
+.env.*
+!.env.example
+.local/
