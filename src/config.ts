@@ -30,6 +30,8 @@ export interface Config {
   databaseUrl: string;
   pgPoolMax: number;
   apiKeyPepper: string;
+  /** Optional; the admin read API is disabled without it. */
+  adminToken?: string;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -39,8 +41,12 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     databaseUrl: overrides.databaseUrl ?? required('DATABASE_URL'),
     pgPoolMax: intFrom('PG_POOL_MAX', 10),
     apiKeyPepper: overrides.apiKeyPepper ?? required('API_KEY_PEPPER'),
+    adminToken: process.env.ADMIN_API_TOKEN || undefined,
     ...overrides,
   };
+  if (config.adminToken !== undefined && (config.adminToken.length < 32 || config.adminToken.includes('CHANGE_ME'))) {
+    throw new Error('ADMIN_API_TOKEN must be at least 32 characters (or unset to disable the admin API)');
+  }
   if (config.apiKeyPepper.length < 32) {
     throw new Error('API_KEY_PEPPER must be at least 32 characters');
   }

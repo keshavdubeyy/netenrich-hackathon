@@ -60,7 +60,7 @@ describe('schema invariants', () => {
       await makeAlert(q, a, 'evt-1');
       await expectSqlError(q, UNIQUE,
         `INSERT INTO alerts (tenant_id, event_id, severity, fingerprint, service, environment, alert_type, title, payload, occurred_at)
-         VALUES ($1, 'evt-1', 'info', 'fp', 's', 'production', 't', 't', '{}', now())`, [a]);
+         VALUES ($1, 'evt-1', 'info', 'fp', 's', 'production', 't', 't', '{"event_id":"evt-1"}', now())`, [a]);
       await makeAlert(q, b, 'evt-1');
     }));
 
@@ -69,7 +69,7 @@ describe('schema invariants', () => {
       const t = await makeTenant(q, 'tenant-sev');
       await expectSqlError(q, CHECK,
         `INSERT INTO alerts (tenant_id, event_id, severity, fingerprint, service, environment, alert_type, title, payload, occurred_at)
-         VALUES ($1, 'e', 'urgent', 'fp', 's', 'production', 't', 't', '{}', now())`, [t]);
+         VALUES ($1, 'e', 'urgent', 'fp', 's', 'production', 't', 't', '{"event_id":"e"}', now())`, [t]);
       const alertId = await makeAlert(q, t, 'evt-state');
       await expectSqlError(q, CHECK,
         `INSERT INTO processing_jobs (tenant_id, alert_id, priority, state) VALUES ($1, $2, 0, 'done')`, [t, alertId]);
@@ -151,7 +151,8 @@ describe('schema invariants', () => {
   it('keeps tenant in_flight within [0, max_in_flight]', () =>
     inRollback(pool, async (q) => {
       const t = await makeTenant(q, 'tenant-sched');
-      await q(`INSERT INTO tenant_scheduling_state (tenant_id, max_in_flight) VALUES ($1, 2)`, [t]);
+      // The row itself is created by the tenants trigger (migration 002).
+      await q(`UPDATE tenant_scheduling_state SET max_in_flight = 2 WHERE tenant_id = $1`, [t]);
       await expectSqlError(q, CHECK, `UPDATE tenant_scheduling_state SET in_flight = 3 WHERE tenant_id = $1`, [t]);
       await expectSqlError(q, CHECK, `UPDATE tenant_scheduling_state SET in_flight = -1 WHERE tenant_id = $1`, [t]);
     }));
