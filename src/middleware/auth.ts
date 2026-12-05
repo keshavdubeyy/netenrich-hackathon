@@ -11,7 +11,7 @@ declare module 'express-serve-static-core' {
 /**
  * Resolves the tenant from `Authorization: Bearer <api key>`. The tenant is always
  * derived from the key, never from the request body, so a customer cannot write
- * into another tenant's data. Not mounted on any route yet (ingestion is Phase 2).
+ * into another tenant's data. Mounted on POST /v1/alerts.
  */
 export function requireApiKey(pool: Pool, pepper: string) {
   return async (req: Request, res: Response, next: NextFunction) => {

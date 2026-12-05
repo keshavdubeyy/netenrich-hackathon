@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
@@ -7,8 +10,8 @@ import request from 'supertest';
 import { requireApiKey } from '../src/middleware/auth';
 import { verifyApiKey } from '../src/services/apiKeys';
 import { generateDataset } from '../src/seed/generate';
-import { seedDatabase, type SeedSummary } from '../src/seed/seed';
-import { resetTestDb, TEST_PEPPER } from './helpers';
+import { credentialsFileFor, seedDatabase, type SeedSummary } from '../src/seed/seed';
+import { resetTestDb, testDatabaseUrl, TEST_PEPPER } from './helpers';
 
 const DEMO = ['NovaBank', 'SwiftCart', 'MediCore', 'CloudGrid', 'TransLink'];
 
@@ -119,5 +122,39 @@ describe('seed data', () => {
     assert.equal(await verifyApiKey(pool, old, TEST_PEPPER), null);
     const fresh = rotated.issuedKeys.find((k) => k.tenantSlug === 'medicore')!.apiKey;
     assert.ok(await verifyApiKey(pool, fresh, TEST_PEPPER));
+  });
+});
+
+describe('demo credential files', () => {
+  it('uses a separate file per database', () => {
+    const dev = credentialsFileFor('postgres://u:p@localhost:5432/signalops', '/x');
+    const test = credentialsFileFor('postgres://u:p@localhost:5432/signalops_test', '/x');
+    assert.equal(dev, path.join('/x', 'demo-api-keys.signalops.json'));
+    assert.equal(test, path.join('/x', 'demo-api-keys.signalops_test.json'));
+    assert.notEqual(dev, test);
+    assert.equal(credentialsFileFor('postgres://h/we%2Fird..name', '/x'), path.join('/x', 'demo-api-keys.we_ird__name.json'));
+    assert.throws(() => credentialsFileFor('postgres://localhost:5432/', '/x'));
+  });
+
+  it('seeding the test database leaves the development credentials file untouched', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'signalops-creds-'));
+    const pool = await resetTestDb();
+    try {
+      const devFile = credentialsFileFor('postgres://u:p@localhost:5432/signalops', dir);
+      const devContent = JSON.stringify({ novabank: 'so_dev_key_must_survive' }) + '\n';
+      await writeFile(devFile, devContent);
+
+      const testFile = credentialsFileFor(testDatabaseUrl(), dir);
+      const summary = await seedDatabase(pool, { apiKeyPepper: TEST_PEPPER, credentialsFile: testFile });
+      assert.equal(summary.apiKeysIssued, 500);
+
+      assert.equal(await readFile(devFile, 'utf8'), devContent);
+      const written = JSON.parse(await readFile(testFile, 'utf8'));
+      assert.equal(Object.keys(written).length, 500);
+      assert.ok(await verifyApiKey(pool, written.novabank, TEST_PEPPER));
+    } finally {
+      await pool.end();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

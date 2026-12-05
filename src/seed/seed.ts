@@ -5,7 +5,8 @@
 //
 // Demo API keys are random (credentials must not be derivable from source code).
 // Only their HMAC hash is stored in the database; plaintext is written once to
-// .local/demo-api-keys.json (gitignored, mode 0600).
+// .local/demo-api-keys.<database>.json (gitignored, mode 0600). One file per database,
+// so seeding a test or scratch database can never overwrite development credentials.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Pool, PoolClient } from 'pg';
@@ -15,7 +16,14 @@ import { generateApiKey } from '../services/apiKeys';
 import { generateDataset } from './generate';
 
 const SEED_KEY_NAME = 'seed-demo-key';
-export const DEFAULT_CREDENTIALS_FILE = path.resolve(__dirname, '../../.local/demo-api-keys.json');
+const CREDENTIALS_DIR = path.resolve(__dirname, '../../.local');
+
+/** Credentials file for one database, e.g. .local/demo-api-keys.signalops.json */
+export function credentialsFileFor(databaseUrl: string, dir = CREDENTIALS_DIR): string {
+  const dbName = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
+  if (!dbName) throw new Error('DATABASE_URL must name a database');
+  return path.join(dir, `demo-api-keys.${dbName.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+}
 
 export interface SeedOptions {
   apiKeyPepper: string;
@@ -160,16 +168,17 @@ if (require.main === module) {
   void (async () => {
     const config = loadConfig();
     const pool = createPool(config.databaseUrl, 2);
+    const credentialsFile = credentialsFileFor(config.databaseUrl);
     try {
       const summary = await seedDatabase(pool, {
         apiKeyPepper: config.apiKeyPepper,
-        credentialsFile: DEFAULT_CREDENTIALS_FILE,
+        credentialsFile,
         rotateKeys: process.argv.includes('--rotate-keys'),
       });
       const { issuedKeys, ...counts } = summary;
       console.log('seed complete:', JSON.stringify(counts));
       if (issuedKeys.length > 0) {
-        console.log(`plaintext for ${issuedKeys.length} new demo API keys written to ${path.relative(process.cwd(), DEFAULT_CREDENTIALS_FILE)} (gitignored)`);
+        console.log(`plaintext for ${issuedKeys.length} new demo API keys written to ${path.relative(process.cwd(), credentialsFile)} (gitignored)`);
       }
     } catch (err) {
       console.error('seed failed:', (err as Error).message);

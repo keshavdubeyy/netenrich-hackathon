@@ -5,12 +5,17 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "node dist/src/index.js",
-    "build": "tsc -p tsconfig.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "migrate": "tsx src/db/migrate.ts",
     "seed": "tsx src/seed/seed.ts",
     "db:setup": "npm run migrate && npm run seed",
-    "test": "tsx --test --test-concurrency=1 \"tests/**/*.test.ts\""
+    "test": "tsx --test --test-concurrency=1 \"tests/**/*.test.ts\"",
+    "worker": "tsx src/workers/run.ts",
+    "start:worker": "node dist/src/workers/run.js",
+    "receiver": "tsx src/notifications/receiver.ts",
+    "simulate": "node dist/src/sim/burst.js",
+    "simulate:full": "node dist/src/sim/fullscale.js"
   },
   "license": "UNLICENSED",
   "type": "commonjs",

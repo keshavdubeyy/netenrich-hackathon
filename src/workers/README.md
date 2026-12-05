@@ -1,8 +1,9 @@
 # workers/
 
-Intentionally empty in Phase 1.
+Phase 2 processing worker.
 
-Phase 2 will add the processing worker here: it claims rows from `processing_jobs`
-with `FOR UPDATE SKIP LOCKED`, choosing tenants fairly via `tenant_scheduling_state`
-and critical-priority jobs first. The schema and indexes it needs already exist
-(see `src/db/migrations/001_initial_schema.sql` and `docs/ARCHITECTURE.md`).
+- `processor.ts`: claim a job fairly (critical first, then longest-waiting tenant, under `max_in_flight`),
+  group its alert into an incident, complete it, retry/dead on failure, and recover expired leases.
+- `run.ts`: the worker process (`npm run worker`), running `WORKER_CONCURRENCY` loops plus lease recovery.
+
+See "Worker job lifecycle" in `docs/ARCHITECTURE.md`. Notification delivery is Phase 3.
